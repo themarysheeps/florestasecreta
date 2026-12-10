@@ -272,6 +272,25 @@ input::placeholder, textarea::placeholder { color: #6b675f; }
   .card { padding: 13px; }
   .plan-form, .month-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Fórum do diário: autoria, respostas e ações */
+.review-author{display:flex;align-items:center;gap:10px;min-width:0;margin:10px 0 8px}
+.review-avatar{width:38px;height:38px;flex:0 0 38px;border-radius:50%;overflow:hidden;border:1px solid var(--rule);background:var(--paper);display:grid;place-items:center}
+.review-avatar img{width:100%;height:100%;object-fit:cover}
+.review-author-info{min-width:0;display:flex;flex-direction:column;gap:2px}
+.review-author-info strong{font-size:13px;font-weight:600}
+.review-author-info .muted{font-size:11px}
+.review-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.review-actions button,.review-reply-actions button{font:inherit;font-size:11px}
+.review-replies{margin:14px 0 0 18px;padding-left:14px;border-left:1px solid var(--rule);display:grid;gap:12px}
+.review-reply{padding:10px 12px;background:var(--paper);border-radius:4px}
+.review-reply .review-author{margin:0 0 7px}
+.review-reply p{margin:5px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.review-reply-form{display:grid;gap:8px;margin-top:10px}
+.review-reply-form textarea{min-height:72px;width:100%}
+.review-reply-actions{display:flex;gap:8px;justify-content:flex-end}
+.review-body{white-space:pre-wrap;overflow-wrap:anywhere}
+
 </style>
 </head>
 <body>
@@ -430,7 +449,7 @@ input::placeholder, textarea::placeholder { color: #6b675f; }
 const SUPABASE_URL = "https://hsowtvzyewnclbfsuqze.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_45wnaO0AgiyIwtfGKiGZEg_VSsuKz70";
 const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-let currentUser=null, books=[], entries=[], reviews=[], profiles=[], files=[], activeSession=null, timerTick=null, activeView="home";
+let currentUser=null, books=[], entries=[], reviews=[], replies=[], profiles=[], files=[], activeSession=null, timerTick=null, activeView="home";
 const photoTypes=new Map([
   ["image/jpeg","jpg"],["image/png","png"],["image/webp","webp"],["image/gif","gif"],["image/avif","avif"]
 ]);
@@ -452,15 +471,16 @@ function bookById(id){return books.find(b=>b.id===id);}
 function coverHTML(b){return b.cover_url?`<img src="${escapeHTML(b.cover_url)}" alt="">`:'<span class="ink-icon ink-reading" aria-hidden="true"></span>';}
 function bookCard(b, removable = false){let e=entries.find(x=>x.book_id===b.id);return `<article class="card book"><div class="cover">${coverHTML(b)}</div><div style="min-width:0;flex:1"><h3>${escapeHTML(b.title)}</h3><div class="author">${escapeHTML(b.author||"Autoria desconhecida")}</div><p>${escapeHTML((b.description||"").slice(0,105))}</p><span class="tag">${statusLabel(e?.status||"want")}</span><div class="row" style="margin-top:10px"><button class="quiet" onclick="changeStatus('${b.id}','reading')">Lendo</button><button class="quiet" onclick="changeStatus('${b.id}','read')">Lido</button>${removable&&b.created_by===currentUser?.id ? `<button type="button" class="quiet" data-cover-book="${escapeHTML(b.id)}" aria-label="${b.cover_url?"Trocar":"Enviar"} capa de ${escapeHTML(b.title)}">${b.cover_url?"Trocar capa":"Enviar capa"}</button>` : ""}${removable ? `<button type="button" class="quiet book-remove" data-remove-book="${escapeHTML(b.id)}" aria-label="Remover ${escapeHTML(b.title)}">Remover</button>` : ""}</div></div></article>`;}
 async function loadAll(){
- const [br,er,rr,pr,fr]=await Promise.all([
+ const [br,er,rr,pr,fr,rp]=await Promise.all([
   client.from("books").select("*").order("created_at",{ascending:false}),
   client.from("reading_entries").select("*"),
-  client.from("reviews").select("*, profiles(display_name,username), books(title)").order("created_at",{ascending:false}),
+  client.from("reviews").select("*, profiles(display_name,username,avatar_url), books(title)").order("created_at",{ascending:false}),
   client.from("profiles").select("*"),
-  client.from("book_files").select("*, books(title)").order("created_at",{ascending:false})
+  client.from("book_files").select("*, books(title)").order("created_at",{ascending:false}),
+  client.from("review_replies").select("*, profiles(display_name,username,avatar_url)").order("created_at",{ascending:true})
  ]);
- for(const [r,n] of [[br,"livros"],[er,"leituras"],[rr,"diário"],[pr,"perfis"],[fr,"arquivos"]])if(r.error)console.warn(n,r.error);
- books=br.data||[];entries=er.data||[];reviews=rr.data||[];profiles=pr.data||[];files=fr.data||[];
+ for(const [r,n] of [[br,"livros"],[er,"leituras"],[rr,"diário"],[pr,"perfis"],[fr,"arquivos"],[rp,"respostas do diário"]])if(r.error)console.warn(n,r.error);
+ books=br.data||[];entries=er.data||[];reviews=rr.data||[];replies=rp.data||[];profiles=pr.data||[];files=fr.data||[];
  renderAll();
  renderReaders(pr.error);
 }
@@ -853,11 +873,46 @@ async function openReviewSticker(event){
   $("stickerlarge").src=data.signedUrl;
   if(!$("stickerdialog").open)$("stickerdialog").showModal();
 }
-$("reviews").onclick=openReviewSticker;
+$("reviews").onclick=handleReviewClick;
 $("homereviews").onclick=openReviewSticker;
+$("reviews").addEventListener("submit",submitReviewReply);
 $("stickerdialog").onclose=()=>$("stickerlarge").removeAttribute("src");
-function reviewHTML(r){let author=r.profiles?.display_name||"Leitora",title=r.books?.title||bookById(r.book_id)?.title||"Livro";return `<div class="review"><div class="row" style="justify-content:space-between"><strong>${escapeHTML(title)}</strong><span class="stars">${r.rating?"★".repeat(r.rating)+"☆".repeat(5-r.rating):""}</span></div><div class="muted" style="font-size:10px;margin:4px 0">${escapeHTML(author)} · ${r.kind==="chapter"?"Capítulo "+escapeHTML(r.chapter||"não informado"):"Impressão geral"} · ${new Date(r.created_at).toLocaleDateString("pt-BR")}</div><p>${escapeHTML(r.body)}</p>${reviewStickers(r.image_paths)}</div>`;}
-function renderReviews(){$("reviews").innerHTML=reviews.map(reviewHTML).join("")||'<div class="empty">O diário ainda está em branco.</div>';}
+function reviewAuthorHTML(profile, fallback="Leitora"){
+ const name=profile?.display_name||fallback;
+ const username=profile?.username?.trim().replace(/^@+/,"");
+ return `<div class="review-author"><div class="review-avatar">${profileAvatar(profile?.avatar_url)}</div><div class="review-author-info"><strong>${escapeHTML(name)}</strong><span class="muted">${username?"@"+escapeHTML(username):"Leitora"}</span></div></div>`;
+}
+function reviewReplyHTML(reply, interactive=false){
+ const own=reply.user_id===currentUser?.id;
+ return `<article class="review-reply" data-reply-id="${escapeHTML(reply.id)}">${reviewAuthorHTML(reply.profiles)}<p>${escapeHTML(reply.body)}</p><div class="muted" style="font-size:10px;margin-top:5px">${new Date(reply.created_at).toLocaleString("pt-BR")}</div>${interactive&&own?`<div class="review-reply-actions"><button type="button" class="quiet" data-delete-reply="${escapeHTML(reply.id)}">Apagar resposta</button></div>`:""}</article>`;
+}
+function reviewHTML(r, interactive=false){
+ const title=r.books?.title||bookById(r.book_id)?.title||"Livro";
+ const own=r.user_id===currentUser?.id;
+ const thread=replies.filter(reply=>reply.review_id===r.id);
+ return `<article class="review" data-review-id="${escapeHTML(r.id)}"><div class="row" style="justify-content:space-between"><strong>${escapeHTML(title)}</strong><span class="stars">${r.rating?"★".repeat(r.rating)+"☆".repeat(5-r.rating):""}</span></div>${reviewAuthorHTML(r.profiles)}<div class="muted" style="font-size:10px;margin:4px 0">${r.kind==="chapter"?"Capítulo "+escapeHTML(r.chapter||"não informado"):"Impressão geral"} · ${new Date(r.created_at).toLocaleDateString("pt-BR")}</div><p class="review-body">${escapeHTML(r.body)}</p>${reviewStickers(r.image_paths)}${interactive?`<div class="review-actions"><button type="button" class="quiet" data-reply-toggle="${escapeHTML(r.id)}">Responder</button>${own?`<button type="button" class="quiet" data-delete-review="${escapeHTML(r.id)}">Apagar comentário</button>`:""}</div><div class="review-replies">${thread.map(reply=>reviewReplyHTML(reply,interactive)).join("")}</div><form class="review-reply-form hidden" data-reply-form="${escapeHTML(r.id)}"><textarea name="body" required maxlength="3000" placeholder="Escreva sua resposta..."></textarea><div class="review-reply-actions"><button type="button" class="quiet" data-reply-cancel="${escapeHTML(r.id)}">Cancelar</button><button type="submit" class="btn">Enviar resposta</button></div></form>`:`<div class="review-replies">${thread.map(reply=>reviewReplyHTML(reply,interactive)).join("")}</div>`}</article>`;
+}
+function renderReviews(){$("reviews").innerHTML=reviews.map(r=>reviewHTML(r,true)).join("")||'<div class="empty">O diário ainda está em branco.</div>';}
+async function handleReviewClick(event){
+ const sticker=event.target.closest("[data-sticker-path]");
+ if(sticker){await openReviewSticker(event);return;}
+ const toggle=event.target.closest("[data-reply-toggle]");
+ if(toggle){const form=$("reviews").querySelector(`[data-reply-form="${CSS.escape(toggle.dataset.replyToggle)}"]`);if(form){form.classList.toggle("hidden");if(!form.classList.contains("hidden"))form.querySelector("textarea").focus();}return;}
+ const cancel=event.target.closest("[data-reply-cancel]");
+ if(cancel){const form=$("reviews").querySelector(`[data-reply-form="${CSS.escape(cancel.dataset.replyCancel)}"]`);form?.classList.add("hidden");return;}
+ const delReview=event.target.closest("[data-delete-review]");
+ if(delReview){const id=delReview.dataset.deleteReview;if(!confirm("Apagar este comentário e todas as respostas? Esta ação não pode ser desfeita."))return;delReview.disabled=true;const {data,error}=await client.from("reviews").delete().eq("id",id).eq("user_id",currentUser.id).select("id");if(error||!data?.length){delReview.disabled=false;return toast(error?.message||"Não foi possível apagar este comentário.");}await loadAll();toast("Comentário apagado.");return;}
+ const delReply=event.target.closest("[data-delete-reply]");
+ if(delReply){const id=delReply.dataset.deleteReply;if(!confirm("Apagar esta resposta?"))return;delReply.disabled=true;const {data,error}=await client.from("review_replies").delete().eq("id",id).eq("user_id",currentUser.id).select("id");if(error||!data?.length){delReply.disabled=false;return toast(error?.message||"Não foi possível apagar esta resposta.");}await loadAll();toast("Resposta apagada.");}
+}
+async function submitReviewReply(event){
+ const form=event.target.closest("form[data-reply-form]");if(!form)return;
+ event.preventDefault();const body=form.elements.body.value.trim();if(!body||!currentUser)return;
+ const button=form.querySelector('button[type="submit"]');button.disabled=true;
+ const {error}=await client.from("review_replies").insert({review_id:form.dataset.replyForm,user_id:currentUser.id,body});
+ if(error){button.disabled=false;return toast("Não foi possível enviar a resposta. "+error.message);}
+ await loadAll();toast("Resposta publicada.");
+}
 let timerStart=null,elapsed=0,sessionId=null;
 function fmt(s){s=Math.max(0,Math.floor(s));return [Math.floor(s/3600),Math.floor(s%3600/60),s%60].map(n=>String(n).padStart(2,"0")).join(":");}
 function timerRender(){let sec=elapsed+(timerStart?Math.floor((Date.now()-timerStart)/1000):0);$("timerdisplay").textContent=fmt(sec);$("timerstatus").textContent=timerStart?"Sessão em andamento":"Sessão pausada";let total=+$("pagetotal").value||0,cur=+$("pagecurrent").value||0;$("readprogress").style.width=(total?Math.min(100,cur/total*100):0)+"%";}
@@ -1042,7 +1097,7 @@ function renderReaders(error) {
     </article>`;
   }).join("")||'<div class="empty">Nenhum outro perfil disponível por enquanto.</div>';
 }
-async function enter(user){currentUser=user;$("login").classList.add("hidden");$("app").classList.remove("hidden");await client.from("profiles").upsert({id:user.id,display_name:user.email?.split("@")[0]||"Leitora"},{onConflict:"id",ignoreDuplicates:true});await loadAll();await restoreTimer();if(window.refugioChannel)client.removeChannel(window.refugioChannel);window.refugioChannel=client.channel("refugio-compartilhado");["books","reading_entries","reviews","profiles","book_files"].forEach(table=>{window.refugioChannel=window.refugioChannel.on("postgres_changes",{event:"*",schema:"public",table},()=>{if(currentUser)loadAll();});});window.refugioChannel.subscribe();}
+async function enter(user){currentUser=user;$("login").classList.add("hidden");$("app").classList.remove("hidden");await client.from("profiles").upsert({id:user.id,display_name:user.email?.split("@")[0]||"Leitora"},{onConflict:"id",ignoreDuplicates:true});await loadAll();await restoreTimer();if(window.refugioChannel)client.removeChannel(window.refugioChannel);window.refugioChannel=client.channel("refugio-compartilhado");["books","reading_entries","reviews","review_replies","profiles","book_files"].forEach(table=>{window.refugioChannel=window.refugioChannel.on("postgres_changes",{event:"*",schema:"public",table},()=>{if(currentUser)loadAll();});});window.refugioChannel.subscribe();}
 $("signin").onclick=async()=>{let {data,error}=await client.auth.signInWithPassword({email:$("email").value,password:$("password").value});$("authmsg").textContent=error?.message||"";if(data.user)await enter(data.user);};
 $("signup").onclick=async()=>{let {data,error}=await client.auth.signUp({email:$("email").value,password:$("password").value});$("authmsg").textContent=error?.message||(data.session?"Conta criada.":"Conta criada. Verifique seu e-mail para confirmar o cadastro.");if(data.session&&data.user)await enter(data.user);};
 $("logout").onclick=async()=>{if(timerStart)$("pausetimer").click();await client.auth.signOut();currentUser=null;clearStickerPreviews();stickerLinks.clear();if($("stickerdialog").open)$("stickerdialog").close();if($("readerdialog").open)$("readerdialog").close();showProfileHeader($("myprofileheader"),null);$("app").classList.add("hidden");$("login").classList.remove("hidden");};
