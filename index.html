@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#ffffff">
-<title>Biblioteca das Mellen</title>
+<title>Biblioteca das Mallen</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&amp;display=swap" rel="stylesheet">
@@ -295,7 +295,7 @@ input::placeholder, textarea::placeholder { color: #6b675f; }
 </head>
 <body>
 <div id="login" class="login-wrap card">
-  <div class="eyebrow">um lugar entre as árvores</div><div class="login-title"><span class="ink-icon ink-button sigil" aria-hidden="true"></span><h2>Biblioteca das Mellen</h2></div>
+  <div class="eyebrow">um lugar entre as árvores</div><div class="login-title"><span class="ink-icon ink-button sigil" aria-hidden="true"></span><h2>Biblioteca das Mallen</h2></div>
   <p class="muted">Uma biblioteca compartilhada, guardada sob a luz da floresta.</p>
   <div class="field"><label>E-mail</label><input id="email" type="email" autocomplete="email" placeholder="seu@email.com"></div>
   <div class="field" style="margin-top:12px"><label>Senha</label><input id="password" type="password" autocomplete="current-password" placeholder="Sua senha"></div>
@@ -306,7 +306,7 @@ input::placeholder, textarea::placeholder { color: #6b675f; }
 
 <div id="app" class="shell hidden">
 <header class="top">
-  <div class="brand"><span class="ink-icon ink-button sigil" aria-hidden="true"></span><div><h1>Biblioteca das Mellen</h1><small>uma biblioteca atrás da porta</small></div></div>
+  <div class="brand"><span class="ink-icon ink-button sigil" aria-hidden="true"></span><div><h1>Biblioteca das Mallen</h1><small>uma biblioteca atrás da porta</small></div></div>
   <div class="top-actions"><span id="userlabel" class="muted" style="font-size:11px"></span><button class="quiet" id="logout">Sair</button></div>
 </header>
 <section class="hero">
@@ -423,10 +423,10 @@ input::placeholder, textarea::placeholder { color: #6b675f; }
 </section>
 
 <section id="readers" class="view">
- <div class="section-head"><div><h2>Outros perfis</h2><p>Conheça quem lê com você na Biblioteca das Mellen.</p></div></div>
+ <div class="section-head"><div><h2>Outros perfis</h2><p>Conheça quem lê com você na Biblioteca das Mallen.</p></div></div>
  <div id="profiles" class="grid" aria-live="polite"></div>
 </section>
-<footer class="footer">Biblioteca das Mellen · UMA BIBLIOTECA COMPARTILHADA</footer>
+<footer class="footer">Biblioteca das Mallen · UMA BIBLIOTECA COMPARTILHADA</footer>
 </div>
 <dialog id="readerdialog" class="reader-dialog" aria-labelledby="readername">
  <form method="dialog" class="dialog-toolbar"><button type="submit" class="quiet" autofocus>Fechar</button></form>
@@ -729,7 +729,7 @@ $("planform").onsubmit=async event=>{
     $("planadd").disabled=!books.length;
   }
 };
-const stickerBucket="mellen-review-stickers";
+const stickerBucket="Mallen-review-stickers";
 const selectedStickers=[];
 const stickerLinks=new Map();
 let publishingReview=false;
@@ -928,7 +928,7 @@ $("uploadform").onsubmit=async e=>{e.preventDefault();let file=$("bookfile").fil
 function profileAvatar(url) {
   return url ? `<img src="${escapeHTML(url)}" alt="">` : '<span class="ink-icon ink-button" aria-hidden="true"></span>';
 }
-const profileHeaderBucket="mellen-profile-headers";
+const profileHeaderBucket="Mallen-profile-headers";
 let openedReader=null;
 const followWrites=new Map();
 let savingProfile=false;
